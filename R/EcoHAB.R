@@ -15,7 +15,7 @@
 #' @export
 EcoHAB <- R6::R6Class("EcoHAB",
                       private = list(
-                        .version = "2.2.1",
+                        .version = "2.3.0",
                         .raw = NULL,
                         .idlist = NULL,
                         .timeline = NULL,
@@ -221,6 +221,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                             warning("Please use set_binsize() to modify time bins.")
                         }
                       ),
+                      
                       public = list(
                         #' @description
                         #' Create a new Eco-HAB data set from input files
@@ -289,6 +290,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           check_required_columns(private$.idlist, c("rfid", "mid", "loc"))
                           check_required_columns(private$.timeline, c("phase", "start", "end"))
                         },
+                        
                         #' @description
                         #' Create a dummy Eco-HAB data set from pre-set parameters
                         #' @param n_subject Number of animals
@@ -310,7 +312,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                             old_seed <- .GlobalEnv$.Random.seed
                             on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv))
                           } else {
-                            on.exit(rm(".Random,seed", envir = .GlobalEnv))
+                            on.exit(rm(".Random.seed", envir = .GlobalEnv))
                           }
                           # initiate subjects and activities
                           set.seed(seed)
@@ -370,6 +372,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Divide the experimental time line according to bin size
                         #' @param binsize The duration of each bin in seconds
@@ -385,6 +388,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                                                        binsize = end - start)]
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Populate events from RFID recordings
                         #' @param threshold The maximal time the animal stays at a RFID reader in seconds
@@ -416,6 +420,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           private$results[["events"]] <- copy(private$.events)
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Show and edit events in a ShinyApp
                         edit_events = function() {
@@ -631,6 +636,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           if(!is.null(res))
                             private$results[["events"]] <- res
                         },
+                        
                         #' @description
                         #' Populate the single events from individual events
                         #' @param loc The locations where single events are counted
@@ -668,6 +674,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           private$results[["single"]] <- single_dt
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Populate the pair-wise events from individual events
                         #' @param loc The locations where pair-wise events are counted
@@ -713,6 +720,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           private$results[["pair"]] <- pair_dt
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Populate the following events from individual events
                         #' @param loc The locations where following events are counted
@@ -728,7 +736,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           }
                           # argument "loc" must be either "tubes" (by default) or "all"
                           loc <- switch(match.arg(loc, c("tubes", "all")),
-                                        tubes = unique(private$config$tube),
+                                        tubes = private$config$tube,
                                         all = unique(private$results[["events"]]$location))
                           # argument "mode" must be either "in_place" (by default) or "delayed"
                           # follower should enter the tube after the leader and within threshold
@@ -772,7 +780,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           
                           # Step 3. Clean up the results
                           # rfid1 (before "|") as the followee; rfid2 (after "|") as the follower
-                          # duration_ms is the delay of entries in each followee-follower pair
+                          # duration is the delay of entries in each followee-follower pair
                           follow_dt[, ':='(rfid = paste(rfid1, rfid2, sep = "|"),
                                            duration = as.numeric(difftime(end, start, units = "secs")))]
                           follow_dt <- follow_dt[duration > 0][order(start, end, rfid)]
@@ -781,18 +789,86 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           private$results[["follow"]] <- follow_dt
                           invisible(self)
                         },
+                        
+                        #' @description
+                        #' Populate the tube test events from individual events
+                        #' @param threshold The maximal time the animal stays at a RFID reader in seconds
+                        #' @return The current EcoHAB object
+                        calc_tube_test = function() {
+                          if (is.null(private$results[["events"]])) {
+                            warning("Events data.table does not exist")
+                            return()
+                          }
+                          
+                          # Step 1. Prepare the dominance and submission data
+                          # dominant mouse goes through the tube
+                          # submissive mouse enters and exit between an rfid reader and a cage
+                          events_dt <- copy(private$results[["events"]])
+                          dom_dt <- events_dt[location %in% private$config$tube, ]
+                          id_reader <- as.character(private$config$id_reader)
+                          cage_to_reader <- setNames(private$config$cage, id_reader)
+                          sub_dt <- events_dt[, {
+                            sub_loc <- .SD[["location"]]
+                            sub_idx <- sub_loc %in% id_reader |> which()
+                            sub_idx <- sub_idx[!sub_idx %in% c(1, .N)]
+                            if (length(sub_idx) == 0) {
+                              .SD[0]
+                            } else{
+                              sub_filtered <- sub_loc[sub_idx - 1] == cage_to_reader[sub_loc[sub_idx]] &
+                                sub_loc[sub_idx + 1] == cage_to_reader[sub_loc[sub_idx]]
+                              if (sum(sub_filtered) == 0) {
+                                .SD[0]
+                              } else {
+                                .SD[sub_idx[sub_filtered], ]
+                              }
+                            }
+                          },
+                          by = rfid]
+                          
+                          # Step 2. Calculate overlaps
+                          setkey(dom_dt, start, end)
+                          setkey(sub_dt, start, end)
+                          tube_overlap <- foverlaps(dom_dt, sub_dt,
+                                                  by.x = c("start", "end"),
+                                                  by.y = c("start", "end"),
+                                                  type = "any", nomatch = 0L)
+                          tube_test_dt <- tube_overlap[rfid != i.rfid &
+                                                         id_reader_end == i.id_reader_end &
+                                                         i.end > end,
+                                                       .(location = i.location,
+                                                         rfid1 = rfid,
+                                                         rfid2 = i.rfid,
+                                                         start = i.start,
+                                                         end)]
+                          
+                          # Step 3. Clean up the results
+                          # rfid1 (before "<") as the submissive; rfid2 (after "<") as the dominant
+                          # duration_ms is the delay of entries in each followee-follower pair
+                          tube_test_dt[, ':='(rfid = paste(rfid1, rfid2, sep = "<"),
+                                              duration = as.numeric(difftime(end, start, units = "secs")))]
+                          tube_test_dt <- tube_test_dt[duration > 0][order(start, end, rfid)]
+                          setcolorder(tube_test_dt, c("rfid1", "rfid2", "rfid",
+                                                      "start", "end", "duration", "location"))
+                          private$results[["tube_test"]] <- tube_test_dt
+                          invisible(self)
+                        },
+                        
                         #' @description
                         #' Calculate the counts and duration of given events in each time bin
                         #' @param name The name of events data.table in the "results" list
                         #' @return The current EcoHAB object
-                        calc_activity = function(name = c("events", "single", "pair", "follow")) {
-                          name <- match.arg(name, c("events", "single", "pair", "follow"))
+                        calc_activity = function(name = c("events", "single", "pair", "follow", "tube_test")) {
+                          name <- match.arg(name, c("events", "single", "pair", "follow", "tube_test"))
                           if (is.null(private$.timeline_bin)) {
                             warning("'timeline_bin' is missing")
                             return()
                           }
                           activity_dt <- self$get_result(name)
                           
+                          if (is.null(activity_dt)) {
+                            warning(sprintf("Activity '%s' cannot be calculated", name))
+                            return()
+                          }
                           # make all possible combinations of phase, rfid and location
                           # some "pair" or "follow" id pairs may be missing at a location or phase
                           # phase and rfid are extracted from metadata md
@@ -813,6 +889,9 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           }
                           if (name == "follow") {
                             all_rfid <- paste(rfid_pair$rfid1, rfid_pair$rfid2, sep = "|")
+                          }
+                          if (name == "tube_test") {
+                            all_rfid <- paste(rfid_pair$rfid1, rfid_pair$rfid2, sep = "<")
                           }
                           all_combo <- CJ(phase = bin_labels, rfid = all_rfid,
                                           location = unique(activity_dt$location))
@@ -872,12 +951,14 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           private$results[[paste(name, "time", sep = "_")]] <- time_res
                           invisible(self)
                         },
+                        
                         #' @description
                         #' Get the names of all results
                         #' @return A vector containing names of all elements in the "results" list
                         all_results = function() {
                           names(private$results)
                         },
+                        
                         #' @description
                         #' Get a result in data.table
                         #' @param result_name The name of events or analyses data.table in the "results" list
@@ -889,6 +970,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                           } 
                           copy(private$results[[result_name]])
                         },
+                        
                         #' @description
                         #' Delete all analysis results
                         #' @param prompt Instructions shown in the console
@@ -910,6 +992,7 @@ EcoHAB <- R6::R6Class("EcoHAB",
                             }
                           }
                         },
+                        
                         #' @description
                         #' Plot the cage occupancy in heatmap
                         #' @return A "ggplot2" object containing the plot

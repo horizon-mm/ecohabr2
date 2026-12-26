@@ -35,6 +35,7 @@ The EcoHAB class is generated from a list of raw data files, a ID file and a tim
     \item \href{#method-EcoHAB-calc_single}{\code{EcoHAB$calc_single()}}
     \item \href{#method-EcoHAB-calc_pair}{\code{EcoHAB$calc_pair()}}
     \item \href{#method-EcoHAB-calc_follow}{\code{EcoHAB$calc_follow()}}
+    \item \href{#method-EcoHAB-calc_tube_test}{\code{EcoHAB$calc_tube_test()}}
     \item \href{#method-EcoHAB-calc_activity}{\code{EcoHAB$calc_activity()}}
     \item \href{#method-EcoHAB-all_results}{\code{EcoHAB$all_results()}}
     \item \href{#method-EcoHAB-get_result}{\code{EcoHAB$get_result()}}
@@ -243,13 +244,30 @@ The EcoHAB class is generated from a list of raw data files, a ID file and a tim
 }
 
 \if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EcoHAB-calc_tube_test"></a>}}
+\if{latex}{\out{\hypertarget{method-EcoHAB-calc_tube_test}{}}}
+\subsection{\code{EcoHAB$calc_tube_test()}}{
+  Populate the tube test events from individual events
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EcoHAB$calc_tube_test()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The current EcoHAB object
+  }
+}
+
+\if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-EcoHAB-calc_activity"></a>}}
 \if{latex}{\out{\hypertarget{method-EcoHAB-calc_activity}{}}}
 \subsection{\code{EcoHAB$calc_activity()}}{
   Calculate the counts and duration of given events in each time bin
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{EcoHAB$calc_activity(name = c("events", "single", "pair", "follow"))}
+    \preformatted{EcoHAB$calc_activity(
+  name = c("events", "single", "pair", "follow", "tube_test")
+)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
