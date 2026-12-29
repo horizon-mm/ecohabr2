@@ -1,7 +1,8 @@
 # ecohabr2 2.3.0
 
-## 2.3.0 (2026-12-26)
+## 2.3.0 (2026-12-29)
 * Add a `calc_tube_test()` function to detect naturally occurred tube test events.
+* Add a `convert_raw()` function to convert parsed data by the recording software into raw format.
 
 Known issues: 
 * Currently `calc_follow()` only checks if the follower enters the tube later than the followee. Whether the follower exits the tube later than the followee needs to be addressed.

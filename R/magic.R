@@ -25,3 +25,37 @@ migrate_data <- function(ehd_old = NULL) {
   ehd$.__enclos_env__$private$n_fixed <- ehd_old$.__enclos_env__$private$n_fixed
   ehd
 }
+
+#' Convert raw file
+#' @description
+#' Convert the parsed file by the EcoHAB recording software into raw format
+#' @param file The path to the file to be converted
+#' @return NULL
+#' @export
+convert_raw <- function(file = NULL) {
+  if (is.null(file) || !is.character(file)) {
+    warning("The merged recording file must be provided.")
+    return()
+  }
+  if (!file.exists(file)) {
+    warning("Can't open the file.")
+    return()
+  }
+  dt <- data.table::fread(file)
+  data.table::setnames(dt, c("V1", "V2", "V3", "V4", "V5", "V6"),
+                       c("serial", "date", "time", "id_reader", "delay", "rfid"))
+  dt[, timestamp := paste(date, time, sep = " ") |> lubridate::ymd_hms()]
+  dt2 <- dt[, c("id_reader", "delay", "rfid", "timestamp")]
+  dt2[, timestamp := timestamp + (delay - 50) / 1000]
+  # dt2 calculate the last RFID read in a row
+  # the software assigns 50 milliseconds to each RFID read
+  # repeated reads between the first and the last are missing
+  dt <- data.table::rbindlist(list(dt[, c("timestamp", "rfid", "id_reader")],
+                                   dt2[, c("timestamp", "rfid", "id_reader")]),
+                              use.names = TRUE)
+  data.table::setorder(dt, timestamp)
+  dt[, timestamp := format(timestamp, "%Y%m%d_%H%m%OS3")]
+  dt[, timestamp := gsub("\\.", "", timestamp)]
+  data.table::fwrite(dt, paste0("RAW_", basename(file)), sep = "\t", col.names = FALSE)
+  # write the raw data format file to the working directory
+}
